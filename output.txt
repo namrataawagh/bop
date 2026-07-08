@@ -1,0 +1,652 @@
+Side Quest — PRD + SRS
+Product Requirements Document & Software Requirements Specification Version 1.0 ·
+Prepared for Cursor-assisted ("vibe-coded") build Working title: Side Quest (rename freely
+— referenced as Side Quest throughout)
+
+0. How to use this document
+This file is written to be pasted into Cursor (or referenced via @file ) as the single source of
+truth for the build. It is organized so an AI coding agent can work top-down:
+1. Section 1–3 = why (product context, personas, goals) — read once, don't re-derive.
+2. Section 4–6 = what (functional requirements, screens, data model) — the actual build
+spec.
+3. Section 7 = how it looks (design system, tokens, component specs) — treat as law,
+don't improvise colors/type.
+4. Section 8–10 = how it's built (architecture, API, non-functional reqs).
+5. Section 11 = operational workflow — the literal build order to give Cursor, phase by
+phase, with a definition of done per phase.
+6. Section 12 = seed data / appendix.
+Rule for the agent: when a requirement here conflicts with a "nicer" idea, follow this doc.
+Flag deviations instead of silently changing scope.
+
+1. Product Overview
+1.1 Concept
+Side Quest turns everyday self-improvement and spontaneity into a game. Each day, the
+user gets assigned a quest — a small real-world task — chosen from a pool that matches a
+difficulty range they set. Completing quests earns points; harder/weirder quests earn more.
+Points feed a leaderboard, turning solo habit-building into a light social competition.
+
+1.2 The two quest tracks
+Internal
+name
+
+User-facing
+name (default)
+
+Alt names to
+consider
+
+Purpose
+
+Track A
+
+Level Up
+
+Grind, Ascend, Quests that objectively improve the user's life:
+Glow Up
+career, study, health, discipline.
+
+Track B
+
+Chaos
+
+Wildcard,
+Feral, Loose
+
+Quests that are spontaneous, silly, or push the
+user out of routine for fun/social currency, not
+self-improvement.
+
+Both tracks share one mechanic: a difficulty slider from "normal" to "unhinged" that
+determines which quest gets picked and how many points it's worth. Only the content pool
+differs between tracks.
+1.3 Difficulty spectrum (applies to both tracks)
+A single continuous scale, exposed to the user as a slider with 5 anchor labels:
+Level Label
+
+Level Up example
+
+Chaos example
+
+Point
+multiplier
+
+1
+
+Mild
+
+Read 10 pages of a book
+you own
+
+Text a friend a compliment
+
+1x
+
+2
+
+Normal
+
+Do 20 min on a topic
+you've been avoiding
+
+Order something you've never
+tried at your usual coffee shop
+
+1.5x
+
+3
+
+Bold
+
+30-min workout you
+haven't done in a month
+
+Talk to a stranger and learn one
+fact about them
+
+2.5x
+
+4
+
+Wild
+
+Cold email/DM someone
+you admire for advice
+
+Do karaoke in public / sing on a
+video call
+
+4x
+
+5
+
+Unhinged Jog 5 miles today, no
+excuses
+
+Wear something absurd to
+work/class for the day
+
+6x
+
+The user picks a range (e.g., "Normal to Wild"), and the app randomly allocates one quest
+per day per active track from within that range, weighted toward the middle of their chosen
+range (see §4.3 algorithm).
+
+1.4 Why this matters (problem statement)
+People default to the same 3 habits (or none) because deciding "what should I do to
+improve/have fun" is itself friction. Side Quest removes the decision — it hands you the task
+— and adds a game layer (points, streaks, leaderboard) so following through feels rewarded
+rather than like a chore.
+1.5 Target users
+Primary: 18–30-year-olds who already use habit trackers (Streaks, Habitica, Finch) but
+find them boring or too self-directed.
+Secondary: friend groups / Discord-style communities who want a shared,
+competitive daily challenge.
+1.6 Success metrics (MVP)
+D1 retention ≥ 40%, D7 retention ≥ 20%.
+≥ 60% of daily active users complete at least one assigned quest per day.
+Average session count of 2+/day (check-in + complete).
+Leaderboard viewed by ≥ 50% of DAU (signals the competitive loop is working).
+
+2. Personas
+"Maya, 24, marketing coordinator." Wants to build better habits but hates rigid trackers.
+Wants novelty. Will do a task if it's handed to her, won't design her own routine.
+Competitive with friends.
+"Dev, 21, university student." Uses this for the Chaos track mostly — wants daily doses of
+spontaneity, screenshots quests to his group chat, cares about leaderboard rank.
+
+3. Goals & Non-Goals (MVP scope)
+In scope for MVP:
+Apple/Google sign-in + skip/guest mode
+Onboarding: choose track(s), choose difficulty range
+Daily quest generation & allocation (1 per active track per day)
+Quest complete / skip / reroll (limited rerolls)
+Points calculation + personal stats
+Global + friends leaderboard
+
+History view (Yesterday / Today, like reference UI)
+Push notification for daily quest drop + reminder
+Out of scope for MVP (v2+):
+Friend invites / social graph beyond basic follow
+In-app purchases / cosmetic rewards
+AI-personalized quest generation (LLM-authored quests) — MVP uses a curated
+static pool
+Photo-proof verification of quest completion
+Streak freezes / insurance mechanics
+Web app (MVP is mobile-only)
+
+4. Functional Requirements
+4.1 Onboarding flow
+1. Splash → animated blob background (see §7) with app name.
+2. Auth screen: "Sign in with Apple", "Sign in with Google", "Skip" (guest/local-only
+mode, upgradable later). Matches reference image 2 style exactly (white pill button,
+black bg, blob shapes, thin progress bar at top).
+3. Track selection: choose Level Up, Chaos, or Both (default: Both).
+4. Difficulty range picker: dual-handle slider, 1–5, default range [2,4] ("Normal to Wild").
+5. Notification permission prompt.
+6. Land on Home.
+4.2 Home screen (daily quest)
+Shows today's quest card(s) — one per active track, in that track's brand color (see
+palette).
+Card states: Pending (default), Completed (strikethrough text + checkmark, matches
+reference image 1 struck-through pill style), Skipped (dimmed).
+Actions per card: Complete (marks done, awards points, animates), Reroll (consumes
+1 of N daily rerolls, re-rolls within same difficulty range), Skip (no points, breaks
+streak).
+Header shows date tabs: "Yesterday | Today" exactly like reference image 1 (pill toggle,
+white active state on dark bg).
+Running counters next to each historical habit-style row (like the "120", "32", "800"
+counts in reference image) — here repurposed as cumulative completions per track
+
+or current streak, shown at the right edge of each pill.
+4.3 Quest generation algorithm
+Each quest in the content pool has: id , track (level_up | chaos), difficulty (1–5),
+title , description , estimated_time_minutes , tags[] .
+Daily job (runs per-user at local midnight or on first app open of the day):
+1. Read user's active tracks and difficulty range [min, max] .
+2. For each active track: filter pool to difficulty BETWEEN min AND max .
+3. Exclude quests completed by this user in the last 14 days (no-repeat window).
+4. Weight selection so the middle of the user's range is most likely (triangular
+distribution), so a [2,4] range picks difficulty 3 most often, 2 and 4 less often.
+5. Persist as daily_quest record for that user/date/track.
+Reroll: repeats steps 2–4 excluding the quest just shown; capped at 2 rerolls/day/track
+(configurable).
+4.4 Points system
+points_awarded = base_points(difficulty) * track_modifier
+base_points : difficulty 1→10, 2→20, 3→35, 4→55, 5→85 (roughly matches multiplier
+
+table in §1.3).
+track_modifier : 1.0 for both tracks in MVP (kept as a separate field so it's tunable
+
+later, e.g. if Chaos should be weighted differently).
+Streak bonus: +5% cumulative per consecutive day completed, capped at +50%.
+Points are recorded per completion (immutable ledger entry) plus a denormalized
+user.total_points for fast leaderboard reads.
+4.5 Leaderboard
+Views: Global (all users), Friends (users you follow / mutual), This Week (resets
+Monday), All-Time.
+Row: avatar, display name, total points, rank delta since last view (▲/▼).
+Tapping a user (if public profile) shows their completed quest count per track and
+current streak — not their exact quest history (privacy default).
+4.6 Profile & stats
+Total points, current streak, longest streak, quests completed by track, difficulty
+distribution (simple bar viz).
+
+Track & difficulty-range settings editable any time (change takes effect next day's
+generation).
+4.7 Notifications
+Daily quest drop (push, time configurable, default 8:00 AM local).
+Evening reminder if quest still pending (default 7:00 PM local).
+Streak-at-risk warning if not completed by e.g. 10:00 PM.
+4.8 History
+Calendar or list view of past days, showing which quests were assigned,
+completed/skipped, and points earned that day. Mirrors the Yesterday/Today pattern
+from reference image 1, extended to a scrollable date list.
+
+5. Screen Inventory
+#
+
+Screen
+
+Key components
+
+1
+
+Splash
+
+Blob background animation, logo
+
+2
+
+Auth
+
+Sign in with Apple/Google, Skip, progress bar
+
+3
+
+Track select
+
+2 selectable cards (Level Up / Chaos), multi-select
+
+4
+
+Difficulty range picker
+
+Dual-handle slider, live label preview
+
+5
+
+Notification permission
+
+System prompt + custom pre-prompt screen
+
+6
+
+Home (Today)
+
+Quest card(s), Yesterday/Today toggle, complete/reroll/skip
+actions
+
+7
+
+Quest detail (expanded card)
+
+Full description, est. time, points value, tags
+
+8
+
+Completion
+confetti/animation
+
+Points earned, streak update
+
+9
+
+History
+
+Date list/calendar, per-day summary
+
+10 Leaderboard
+
+Global/Friends/Week/All-time tabs, ranked list
+
+11
+
+Profile
+
+Avatar, stats, streaks, difficulty distribution
+
+12
+
+Settings
+
+Track toggle, difficulty range, notification times, sign out
+
+6. Data Model (Postgres via Supabase)
+sql
+
+-- Users
+create table users (
+id uuid primary key default gen_random_uuid(),
+auth_provider text not null, -- 'apple' | 'google' | 'guest'
+display_name text,
+avatar_url text,
+active_tracks text[] default array['level_up','chaos'],
+difficulty_min int default 2,
+difficulty_max int default 4,
+total_points int default 0,
+current_streak int default 0,
+longest_streak int default 0,
+created_at timestamptz default now()
+);
+-- Static content pool
+create table quests (
+id uuid primary key default gen_random_uuid(),
+track text not null check (track in ('level_up','chaos')),
+difficulty int not null check (difficulty between 1 and 5),
+title text not null,
+description text,
+estimated_time_minutes int,
+tags text[] default '{}',
+is_active boolean default true
+);
+-- One row per user/day/track
+create table daily_quests (
+id uuid primary key default gen_random_uuid(),
+user_id uuid references users(id),
+quest_id uuid references quests(id),
+track text not null,
+assigned_date date not null,
+status text default 'pending', -- pending | completed | skipped | rerolled
+rerolls_used int default 0,
+points_awarded int default 0,
+completed_at timestamptz,
+unique (user_id, track, assigned_date)
+);
+-- Immutable ledger
+create table point_events (
+
+id uuid primary key default gen_random_uuid(),
+user_id uuid references users(id),
+daily_quest_id uuid references daily_quests(id),
+points int not null,
+reason text, -- 'quest_complete' | 'streak_bonus'
+created_at timestamptz default now()
+);
+-- Follows for friends leaderboard
+create table follows (
+follower_id uuid references users(id),
+following_id uuid references users(id),
+created_at timestamptz default now(),
+primary key (follower_id, following_id)
+);
+
+Row-level security: users can read/write only their own daily_quests / point_events ;
+quests table is public-read; users.total_points + display_name + avatar_url are
+public-read for leaderboard purposes only.
+
+7. Design System (must match reference screenshots)
+7.1 Visual language
+Dark, bold, flat, playful, high-contrast. Big rounded "pill" shapes carry all primary content.
+Organic blob shapes are used only on non-data screens (splash, auth, empty states) as
+decorative background, never behind readable UI content.
+7.2 Color tokens
+--bg-primary:
+--bg-elevated:
+
+#0A0A0B
+#17181A
+
+--quest-yellow:
+#E7FF3E
+--quest-green:
+#34C971
+--quest-orange:
+#FF7A3D
+--quest-periwinkle:#6C74FF
+--quest-pink:
+#FFA8D6
+--quest-coral:
+#FF5C57
+--quest-skyblue: #7FCBF5
+--quest-purple:
+#8B5CF6
+
+(near-black background)
+
+(accent for Level Up track branding)
+
+--text-primary:
+per reference)
+--text-inverse:
+--text-muted:
+
+#0A0A0B
+
+(used ON bright pills — dark text on bright bg,
+
+#FFFFFF
+#9A9A9E
+
+(used on dark backgrounds)
+
+--white:
+
+#FFFFFF
+
+Rule from the reference: text sits directly on the bright pill color, in near-black, bold
+weight — never white-on-color for the main label. Counter/number on the right of a pill is
+the same near-black at lower opacity (~70%).
+Track branding:
+Level Up = cooler colors (periwinkle, sky blue, green, purple).
+Chaos = warmer/louder colors (yellow, orange, coral, pink). This lets a user visually
+tell tracks apart at a glance even without labels.
+7.3 Typography
+Font: a bold, rounded geometric sans — Space Grotesk (bold/700) or General Sans
+(bold) as the closest freely-licensed matches to the reference type. Use bold weight for
+all pill labels and headers; regular/medium for body copy.
+Sizes: Header/date row 17px medium, Pill title 20px bold, Pill counter 18px bold,
+Section label ("Habits and routines" style) 13px medium uppercase-tracking, muted
+color.
+7.4 Core components
+Quest Pill (list item)
+Full-width rounded rect, radius ~28px, height ~64px, solid track color background.
+Left: quest title, bold, near-black text, left-padded ~20px.
+Right: numeric counter (streak or completion count), same color family, right-padded
+~20px.
+Completed state: title gets a strikethrough, ~15% dimmed overlay.
+Tap = expand to Quest Detail; long-press or swipe = Complete/Skip actions.
+Date toggle
+Two-segment pill control top-left of Home, dark bg track, white rounded activesegment (exactly reference image 1: "Yesterday | Today" with Today active in white
+pill).
+
+Blob background (decorative only)
+Large overlapping rounded-blob SVG shapes (green, purple, red, blue) with thin
+colored outline "squiggle" line accents on top, black background, used behind
+auth/onboarding phone content. Recreate using layered <path> blobs — do NOT
+reuse the literal shapes from reference (copyright caution on directly tracing someone
+else's asset); generate fresh organic blob paths in the same style/palette instead.
+Primary CTA button on these screens: white pill, black bold text, centered, e.g. "Sign in
+with Apple" with Apple mark; secondary action as plain white/gray text link below
+(e.g. "Skip").
+Thin white horizontal bar at the very bottom (home-indicator-style progress marker),
+matches reference.
+Leaderboard row
+Compact, non-pill row (avoids overusing pill motif): avatar circle, name, points rightaligned bold, small rank-change arrow.
+Buttons
+Primary: white bg, black bold text, fully rounded pill, used on dark backgrounds.
+Secondary: outline or ghost text button.
+7.5 Motion
+Completing a quest: pill briefly scales up (1.03x) then strikes through with a quick
+line-draw animation; small particle/points-toast ("+35") floats up and fades.
+Reroll: pill flips/shuffles horizontally.
+
+8. Technical Architecture
+8.1 Recommended stack (optimized for Cursor "vibe-coding" speed)
+Framework: React Native + Expo (managed workflow) — single codebase for
+iOS/Android, huge Cursor/AI-agent familiarity, fast iteration via Expo Go.
+Styling: NativeWind (Tailwind syntax for RN) so design tokens in §7.2 map directly to
+a tailwind.config.js theme.
+Navigation: React Navigation (native-stack + bottom-tabs).
+State: Zustand for client state (current user, today's quests, UI state); React Query
+(TanStack Query) for server cache/sync with Supabase.
+
+Backend: Supabase (Postgres + Auth + Row-Level Security + Edge Functions for the
+daily quest-generation job + Realtime for live leaderboard updates).
+Auth: Supabase Auth with Apple & Google OAuth providers; anonymous/guest auth
+for "Skip" flow, upgradable later.
+Push notifications: Expo Notifications + a Supabase Edge Function (cron via
+pg_cron or Supabase Scheduled Functions) to trigger daily quest generation and
+push sends.
+Animation: React Native Reanimated + Moti for the pill/points animations described
+in §7.5.
+8.2 Suggested project structure
+side-quest/
+app/
+# Expo Router screens
+(auth)/
+sign-in.tsx
+(onboarding)/
+track-select.tsx
+difficulty-range.tsx
+(tabs)/
+home.tsx
+history.tsx
+leaderboard.tsx
+profile.tsx
+settings.tsx
+components/
+QuestPill.tsx
+DateToggle.tsx
+BlobBackground.tsx
+LeaderboardRow.tsx
+DifficultySlider.tsx
+lib/
+supabase.ts
+questEngine.ts
+# client-side helpers mirroring the edge function
+logic
+points.ts
+store/
+useUserStore.ts
+useQuestStore.ts
+supabase/
+migrations/
+functions/
+generate-daily-quests/
+
+send-notifications/
+theme/
+tokens.ts
+assets/
+
+# colors, radii, spacing from §7.2
+
+8.3 API surface (Supabase RPC / Edge Functions)
+POST /functions/v1/generate-daily-quests — cron-triggered, runs §4.3 for all
+
+users.
+POST /functions/v1/complete-quest — body {daily_quest_id} ; validates
+
+ownership, sets status, computes points via §4.4, inserts point_events , updates
+users.total_points and streak fields atomically (Postgres function/transaction).
+POST /functions/v1/reroll-quest — body {daily_quest_id} ; enforces reroll cap.
+
+Leaderboard reads go straight through Supabase client with RLS-scoped views
+( leaderboard_global , leaderboard_friends as SQL views).
+
+9. Non-Functional Requirements
+Performance: Home screen cold start < 2s; quest complete action optimistic-UI
+(<100ms perceived), reconciled with server response.
+Offline tolerance: Today's quest cached locally (AsyncStorage) so it renders without
+network; completion actions queue and sync when back online.
+Security: RLS on all user-scoped tables; no client ever writes total_points directly
+— only via the complete-quest function.
+Privacy: Guest/anonymous mode by default; leaderboard display name is userchosen, not real name unless they opt in.
+Accessibility: Minimum tap target 44x44pt; color is never the only signal for state
+(completed also gets strikethrough + icon, not just dimming) — important since the
+palette is colorblind-heavy.
+Scalability: Daily quest generation job must handle N users in batched SQL, not perrow loops, to stay within Edge Function time limits.
+
+10. Analytics Events (minimum set)
+onboarding_complete , quest_assigned , quest_completed , quest_skipped ,
+quest_rerolled , streak_incremented , streak_broken , leaderboard_viewed ,
+difficulty_range_changed .
+
+11. Operational Workflow — build order for Cursor
+Give Cursor this section as the literal execution plan. Each phase has a Definition of Done
+(DoD) — don't move to the next phase until it's met.
+Phase 0 — Scaffold
+npx create-expo-app side-quest --template with TypeScript + Expo Router.
+
+Install NativeWind, Reanimated, Zustand, React Query, Supabase JS client.
+Set up theme/tokens.ts from §7.2 and wire into tailwind.config.js .
+DoD: app boots in Expo Go showing a blank dark screen with the correct background
+color token applied.
+Phase 1 — Supabase backend
+Create Supabase project; run the schema in §6 as a migration.
+Set up RLS policies per §8.3/§9.
+Seed quests table using §12 sample data.
+DoD: can query quests table from a test script and get rows back.
+Phase 2 — Auth & onboarding
+Build Sign-in screen (§7.4 blob background + white pill button) with
+Apple/Google/Skip.
+Build Track-select and Difficulty-range screens.
+Persist choices to users row on submit.
+DoD: a new user can complete onboarding and land on an empty Home screen, and
+their row exists in users with correct active_tracks / difficulty_min/max .
+Phase 3 — Quest engine
+Implement generate-daily-quests Edge Function per §4.3.
+Implement complete-quest and reroll-quest functions per §4.4.
+DoD: manually invoking the generation function creates correct daily_quests rows
+respecting difficulty range and 14-day no-repeat rule; completing one correctly
+updates points and streak.
+Phase 4 — Home screen UI
+Build QuestPill , DateToggle , quest detail expand, completion animation.
+
+Wire to React Query against daily_quests .
+DoD: visually matches §7.4 pill spec; complete/reroll/skip all work end-to-end against
+real backend.
+Phase 5 — History, Leaderboard, Profile
+Build remaining tabs per §5 screen inventory.
+Build leaderboard SQL views and hook up Realtime for live rank updates.
+DoD: all four tabs functional with real data; leaderboard updates when another test
+user completes a quest.
+Phase 6 — Notifications
+Wire Expo push tokens to users , build the scheduled send function per §4.7.
+DoD: test device receives the 8am drop and 7pm reminder pushes in a staging run.
+Phase 7 — Polish pass
+Motion per §7.5, empty states, error states, accessibility pass per §9.
+DoD: no unhandled loading/error state on any screen; passes a manual
+VoiceOver/TalkBack smoke test.
+Phase 8 — QA & release prep
+Write critical-path tests (onboarding → generate → complete → leaderboard reflects
+it).
+App icon, splash, store metadata.
+DoD: TestFlight/internal-track build installable and passes the full user journey once,
+live, on a physical device.
+
+12. Appendix — Seed Quest Data (sample, expand to ≥30 per track before
+launch)
+json
+
+[
+{"track":"level_up","difficulty":1,"title":"Read 10 pages","description":"Pic
+{"track":"level_up","difficulty":2,"title":"Learn something new for 20 minute
+{"track":"level_up","difficulty":3,"title":"Do a workout you haven't done in
+{"track":"level_up","difficulty":4,"title":"Cold-message someone you admire",
+{"track":"level_up","difficulty":5,"title":"Jog 5 miles","description":"No ex
+{"track":"chaos","difficulty":1,"title":"Compliment a friend","description":"
+{"track":"chaos","difficulty":2,"title":"Order the weird menu item","descript
+{"track":"chaos","difficulty":3,"title":"Talk to a stranger","description":"S
+{"track":"chaos","difficulty":4,"title":"Sing in public","description":"Karao
+{"track":"chaos","difficulty":5,"title":"Wear something absurd all day","desc
+]
+
+Notes / open decisions for you to confirm before/while building
+Final mode names (defaulted here to Level Up / Chaos — swap freely, it's a single
+string constant).
+Whether rerolls should cost points instead of being free-with-a-cap.
+Whether Chaos-track quests ever need light moderation/reporting (user-submitted
+quests are explicitly out of MVP scope to avoid this).
+
+
